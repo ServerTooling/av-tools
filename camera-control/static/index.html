@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera control</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Camera control</h1>
+  <div class="outputs">
+    <span class="sound"><span id="sound-label">Sound</span> <meter id="meter" min="0" max="1" high="0.9" optimum="0.4"></meter></span>
+    <button id="youtube"></button>
+    <button id="zoom-camera"></button>
+  </div>
+  <button id="new-camera" class="primary" hidden></button>
+  <button id="update" class="primary" hidden></button>
+  <button id="open-settings">Settings</button>
+</header>
+<p id="alert" role="alert"></p>
+
+<main>
+  <section class="screens">
+    <div class="view">
+      <img id="view" alt="Picture from the camera you are controlling" hidden>
+      <p id="view-message"></p>
+      <span id="view-live" class="live" hidden>On air</span>
+    </div>
+    <div class="view-bar">
+      <h2 id="view-name"></h2>
+      <button id="go-live" class="go-live"></button>
+    </div>
+    <div id="thumbs" class="thumbs"></div>
+  </section>
+
+  <section class="controls" aria-label="Camera movement">
+    <div id="pad" class="pad" role="img" aria-label="Drag to aim the camera, or use the arrow keys">
+      <i class="up"></i><i class="down"></i><i class="left"></i><i class="right"></i>
+      <span id="stick"></span>
+    </div>
+    <p class="hint">Drag to aim. Farther from the center is faster.</p>
+
+    <div class="zoom">
+      <button id="zoom-out" aria-label="Hold to zoom out">−</button>
+      <input id="zoom" type="range" min="0" max="100" step="1" value="0" aria-label="Zoom level">
+      <button id="zoom-in" aria-label="Hold to zoom in">+</button>
+      <output id="zoom-value">0%</output>
+    </div>
+
+    <label class="speed">Top speed
+      <input id="speed" type="range" min="10" max="100" step="5" value="50">
+      <output id="speed-value">50%</output>
+    </label>
+
+    <div class="presets-head">
+      <h3>Saved shots</h3>
+      <button id="edit-shots" aria-pressed="false">Edit</button>
+    </div>
+    <p id="shots-hint" class="note"></p>
+    <div id="shots" class="shots"></div>
+    <button id="new-shot">Save this shot</button>
+    <form id="shot-form" class="shot-form" hidden>
+      <label><span id="shot-label"></span> <input name="shot" maxlength="30" required autocomplete="off" placeholder="Speaker at podium"></label>
+      <div class="pair">
+        <button class="primary">Save</button>
+        <button type="button" id="delete-shot">Delete</button>
+        <button type="button" id="cancel-shot">Cancel</button>
+      </div>
+      <p class="form-problem" role="alert"></p>
+    </form>
+    <div class="pair">
+      <button id="home">Center</button>
+      <button id="autofocus">Autofocus</button>
+    </div>
+    <p id="problem" role="status"></p>
+  </section>
+</main>
+
+<dialog id="settings">
+  <form id="camera-form">
+    <h2>Cameras</h2>
+    <div class="find">
+      <button type="button" id="find">Find cameras</button>
+      <p id="find-result" class="note" role="status"></p>
+    </div>
+    <ul id="found" class="found"></ul>
+    <div id="slots" class="slots"></div>
+    <label>Name <input name="name" maxlength="40" required placeholder="Podium"></label>
+    <label>IP address <input name="host" required placeholder="192.168.1.21"></label>
+    <label>Video address <input name="url" required placeholder="rtsp://192.168.1.21:554/1">
+      <small>The camera's RTSP address, from its manual. Find cameras fills this in for you.</small></label>
+    <div class="pair">
+      <label>Username <input name="username" autocomplete="off"></label>
+      <label>Password <input name="password" type="password" autocomplete="new-password"></label>
+    </div>
+    <div class="pair">
+      <label>Control type
+        <select name="protocol">
+          <option value="visca-tcp">VISCA over TCP</option>
+          <option value="visca-udp">VISCA over UDP</option>
+          <option value="visca-sony">VISCA over IP (Sony)</option>
+        </select></label>
+      <label>Control port <input name="port" type="number" min="1" max="65535"></label>
+    </div>
+    <p class="form-problem" role="alert"></p>
+    <div class="pair">
+      <button class="primary">Save camera</button>
+      <button type="button" id="remove">Remove camera</button>
+    </div>
+  </form>
+  <form id="output-form">
+    <h2>Sound</h2>
+    <label>Sound from <select name="source"></select></label>
+    <div class="pair">
+      <label>Left channel <input name="left" type="number" min="1" max="32" required></label>
+      <label>Right channel <input name="right" type="number" min="1" max="32" required></label>
+      <label>Delay (ms) <input name="delay" type="number" min="0" max="2000" step="10" required></label>
+    </div>
+    <p class="note">If lips move after the words are heard, raise the delay.</p>
+    <h2>YouTube</h2>
+    <label>Stream key <input name="key" type="password" autocomplete="off">
+      <small>From YouTube Studio: Create, Go live, Stream. Anyone with this key can stream to your channel.</small></label>
+    <details>
+      <summary>More outputs</summary>
+      <label>YouTube address <input name="youtubeUrl" required></label>
+      <label>Zoom camera device <input name="zoomDevice" required></label>
+      <label>OBS address <input name="obs" placeholder="Not used">
+        <small>For OBS on this computer: udp://127.0.0.1:5000. In OBS, add a Media Source, untick Local File, set Input to udp://0.0.0.0:5000 and Input Format to mpegts.</small></label>
+    </details>
+    <p class="form-problem" role="alert"></p>
+    <div class="pair">
+      <button class="primary">Save sound and outputs</button>
+      <button type="button" id="close-settings">Close</button>
+    </div>
+    <p id="version" class="note"></p>
+    <div class="pair">
+      <button type="button" id="check-update">Check for updates</button>
+      <button type="button" id="quit">Quit Camera control</button>
+    </div>
+  </form>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>

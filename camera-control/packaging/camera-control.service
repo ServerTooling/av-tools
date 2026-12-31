@@ -1,0 +1,10 @@
+[Unit]
+Description=Camera control
+
+[Service]
+ExecStart=/usr/bin/camera-control
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

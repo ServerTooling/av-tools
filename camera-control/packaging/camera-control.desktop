@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Camera control
+Comment=Steer the PTZ cameras and stream to YouTube or Zoom
+Exec=/usr/bin/camera-control -open
+Icon=camera-control
+Categories=AudioVideo;Video;
+Keywords=PTZ;camera;stream;
+Terminal=false
+StartupNotify=false
+Actions=demo;
+
+[Desktop Action demo]
+Name=Try with pretend cameras
+Exec=/usr/bin/camera-control -open -demo
