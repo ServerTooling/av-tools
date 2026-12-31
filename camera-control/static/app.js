@@ -111,6 +111,8 @@ function drawOutputs() {
   if (!source && (status.youtube.on || status.zoom.on)) problems.push("No sound is being sent. Choose the mixer in Settings.");
   $("sound-label").textContent = source ? "Sound" : "No sound source";
   $("meter").hidden = !source;
+  $("open-check").hidden = !source;
+  $("open-check").disabled = !connected;
   $("meter").value = Math.max(0, 1 + Math.log10(status.sound.level || 1e-9) / 2.5); // decibels, as on the mixer
   const u = status.update;
   $("update").hidden = !u.next;
@@ -240,7 +242,7 @@ for (const [id, name] of [["zoom-in", "in"], ["zoom-out", "out"]]) {
 }
 
 document.addEventListener("keydown", (e) => {
-  if ($("settings").open || e.ctrlKey || e.metaKey || e.altKey || e.target.matches("input")) return;
+  if (document.querySelector("dialog[open]") || e.ctrlKey || e.metaKey || e.altKey || e.target.matches("input")) return;
   if (KEYS[e.key]) {
     e.preventDefault();
     if (status.cameras[picked]) { held.add(KEYS[e.key]); updateMotion(); }
@@ -471,7 +473,7 @@ function announce(cameras) {
   $("new-camera").textContent = cameras.length > 1 ? `${cameras.length} new cameras found` : "New camera found";
 }
 async function watchForCameras() {
-  if (document.hidden || $("settings").open || !status.cameras.includes(null)) return;
+  if (document.hidden || document.querySelector("dialog[open]") || !status.cameras.includes(null)) return;
   try { announce(await search() || []); } catch { /* the status check reports lost connections */ }
 }
 $("find").onclick = findCameras;
@@ -506,6 +508,69 @@ outputForm.onsubmit = async (e) => {
 };
 $("open-settings").onclick = () => openSettings();
 $("close-settings").onclick = () => $("settings").close();
+
+// ---- Setting the sound delay by ear
+// A clip is recorded without the delay and played back afterwards, because people in the room
+// hear the real sound first. The delay is added here, so moving the slider is heard at once.
+
+const CLIP_SECONDS = 8;
+const checkForm = $("check-form"), clip = $("clip");
+let delayer = null, recording = null;
+
+function showDelay() {
+  const ms = Number(checkForm.delay.value);
+  $("delay-value").textContent = `${ms} ms`;
+  if (delayer) delayer.delayTime.value = ms / 1000;
+}
+checkForm.delay.oninput = showDelay;
+
+$("open-check").onclick = () => {
+  halt();
+  checkForm.delay.value = status.settings.sound.delay;
+  showDelay();
+  checkForm.querySelector(".form-problem").textContent = "";
+  $("record").textContent = `Record ${CLIP_SECONDS} seconds`;
+  $("check").showModal();
+};
+
+$("record").onclick = async () => {
+  const problem = checkForm.querySelector(".form-problem");
+  problem.textContent = "";
+  clip.pause();
+  clip.hidden = true;
+  if (!delayer) { // needs a click first, or the browser keeps it silent
+    const context = new AudioContext();
+    delayer = context.createDelay(2);
+    context.createMediaElementSource(clip).connect(delayer).connect(context.destination);
+    showDelay();
+  }
+  recording = new AbortController();
+  const { signal } = recording;
+  $("record").disabled = true;
+  let left = CLIP_SECONDS;
+  const count = () => { $("record").textContent = left > 0 ? `Recording. Clap now. ${left--}` : "Getting the clip ready"; };
+  count();
+  const timer = setInterval(count, 1000);
+  try {
+    const response = await fetch("/api/clip", { method: "POST", signal });
+    if (!response.ok) throw new Error((await response.json()).error);
+    URL.revokeObjectURL(clip.src);
+    clip.src = URL.createObjectURL(await response.blob());
+    clip.hidden = false;
+    const { mixer } = await api("GET", "speakers");
+    if (!signal.aborted && (!mixer || confirm("This computer plays its sound through the mixer, so the clip could be heard in the room or go back into the stream. Play it anyway?"))) await clip.play();
+  } catch (e) { if (!signal.aborted) problem.textContent = e instanceof TypeError ? "Can't reach the camera control app" : e.message; }
+  clearInterval(timer);
+  $("record").disabled = false;
+  $("record").textContent = "Record again";
+};
+
+checkForm.onsubmit = async (e) => {
+  e.preventDefault();
+  if (await submit(checkForm, () => api("PUT", "delay", { delay: Number(checkForm.delay.value) }))) $("check").close();
+};
+$("close-check").onclick = () => $("check").close();
+$("check").onclose = () => { recording?.abort(); clip.pause(); clip.hidden = true; };
 
 $("update").onclick = async () => {
   if (!confirm(`Install version ${status.update.next}? The app restarts, and this computer asks for your password.`)) return;

@@ -12,6 +12,7 @@
   <h1>Camera control</h1>
   <div class="outputs">
     <span class="sound"><span id="sound-label">Sound</span> <meter id="meter" min="0" max="1" high="0.9" optimum="0.4"></meter></span>
+    <button id="open-check">Check sound</button>
     <button id="youtube"></button>
     <button id="zoom-camera"></button>
   </div>
@@ -36,17 +37,20 @@
   </section>
 
   <section class="controls" aria-label="Camera movement">
-    <div id="pad" class="pad" role="img" aria-label="Drag to aim the camera, or use the arrow keys">
-      <i class="up"></i><i class="down"></i><i class="left"></i><i class="right"></i>
-      <span id="stick"></span>
+    <div class="aim">
+      <div id="pad" class="pad" role="img" aria-label="Drag to aim the camera, or use the arrow keys">
+        <i class="up"></i><i class="down"></i><i class="left"></i><i class="right"></i>
+        <span id="stick"></span>
+      </div>
+      <div class="zoom">
+        <button id="zoom-in" aria-label="Hold to zoom in">+</button>
+        <input id="zoom" type="range" min="0" max="100" step="1" value="0" aria-label="Zoom level">
+        <button id="zoom-out" aria-label="Hold to zoom out">−</button>
+      </div>
     </div>
-    <p class="hint">Drag to aim. Farther from the center is faster.</p>
-
-    <div class="zoom">
-      <button id="zoom-out" aria-label="Hold to zoom out">−</button>
-      <input id="zoom" type="range" min="0" max="100" step="1" value="0" aria-label="Zoom level">
-      <button id="zoom-in" aria-label="Hold to zoom in">+</button>
-      <output id="zoom-value">0%</output>
+    <div class="aim-hint">
+      <p class="hint">Drag to aim. Farther from the center is faster.</p>
+      <p>Zoom <output id="zoom-value">0%</output></p>
     </div>
 
     <label class="speed">Top speed
@@ -77,6 +81,25 @@
     <p id="problem" role="status"></p>
   </section>
 </main>
+
+<dialog id="check">
+  <form id="check-form">
+    <h2>Check sound</h2>
+    <p>Record a short clip of the camera that is on air, with someone clapping in front of it. It then plays back with the sound viewers get.</p>
+    <button type="button" id="record" class="primary"></button>
+    <video id="clip" loop playsinline controls hidden></video>
+    <label class="delay">Sound delay
+      <input name="delay" type="range" min="0" max="2000" step="10">
+      <output id="delay-value"></output>
+    </label>
+    <p class="note">Move this while the clip plays. If you hear the clap before the hands meet, raise it. If you hear it after, lower it. YouTube and Zoom both use this delay.</p>
+    <p class="form-problem" role="alert"></p>
+    <div class="pair">
+      <button class="primary">Save delay</button>
+      <button type="button" id="close-check">Close</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog id="settings">
   <form id="camera-form">
@@ -118,7 +141,7 @@
       <label>Right channel <input name="right" type="number" min="1" max="32" required></label>
       <label>Delay (ms) <input name="delay" type="number" min="0" max="2000" step="10" required></label>
     </div>
-    <p class="note">If lips move after the words are heard, raise the delay.</p>
+    <p class="note">To set the delay by ear, save the sound source, then choose Check sound at the top of the page.</p>
     <h2>YouTube</h2>
     <label>Stream key <input name="key" type="password" autocomplete="off">
       <small>From YouTube Studio: Create, Go live, Stream. Anyone with this key can stream to your channel.</small></label>

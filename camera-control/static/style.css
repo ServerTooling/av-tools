@@ -42,7 +42,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 1rem; pa
 .thumb.empty { background: var(--panel); border: 1px dashed var(--line); color: var(--muted); }
 
 .controls { background: var(--panel); border-radius: 8px; padding: 1rem; display: flex; flex-direction: column; gap: .9rem; align-self: start; }
-.pad { position: relative; width: 210px; height: 210px; margin: auto; border-radius: 50%; background: var(--raised); border: 1px solid var(--line); touch-action: none; cursor: grab; }
+.pad { position: relative; width: 210px; height: 210px; flex: none; border-radius: 50%; background: var(--raised); border: 1px solid var(--line); touch-action: none; cursor: grab; }
 #stick { position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -36px; border-radius: 50%; background: var(--pick); pointer-events: none; }
 .pad i { position: absolute; border: 9px solid transparent; }
 .pad .up { left: 96px; top: 2px; border-bottom-color: var(--muted); }
@@ -51,8 +51,12 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 1rem; pa
 .pad .right { top: 96px; right: 2px; border-left-color: var(--muted); }
 .hint, .note, small { color: var(--muted); font-size: .85rem; }
 .hint { text-align: center; }
-.zoom, .speed { display: flex; align-items: center; gap: .6rem; }
-.zoom input, .speed input { flex: 1; }
+.aim { display: flex; justify-content: space-between; } @media (max-width: 860px) { .aim, .aim-hint { width: 288px; margin: 0 auto; } }
+.zoom { display: flex; flex-direction: column; align-items: center; gap: .5rem; height: 210px; }
+.zoom input { flex: 1; min-height: 0; width: 44px; writing-mode: vertical-lr; direction: rtl; touch-action: none; } /* the bottom is wide */
+.aim-hint { display: flex; justify-content: space-between; align-items: start; gap: .6rem; } .aim-hint p { flex: none; } .aim-hint .hint { flex: 1; text-align: left; }
+.speed { display: flex; align-items: center; gap: .6rem; }
+.speed input { flex: 1; }
 .zoom button { width: 48px; font-size: 1.3rem; padding: 0; touch-action: none; }
 output { width: 3rem; text-align: right; font-variant-numeric: tabular-nums; }
 .presets-head { display: flex; justify-content: space-between; align-items: center; }
@@ -83,3 +87,5 @@ details[open] { display: grid; gap: .9rem; } summary { cursor: pointer; padding:
 .find { display: flex; align-items: center; gap: .8rem; } .find p { flex: 1; } .find button { white-space: nowrap; }
 .found { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; } .found:empty { display: none; }
 .found li { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .8rem; display: grid; gap: .6rem; }
+#clip { width: 100%; border-radius: 8px; background: #000; }
+form .delay { grid-template-columns: auto 1fr 5rem; align-items: center; gap: .8rem; } .delay output { width: auto; white-space: nowrap; }

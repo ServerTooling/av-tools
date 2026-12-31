@@ -799,3 +799,60 @@ func TestSoundReturnsAfterStalls(t *testing.T) {
 		play("the source stalled")
 	}
 }
+
+func TestChangedDelayIsHeardAtOnce(t *testing.T) {
+	snd := newSound(soundConfig{})
+	l, plain := listener{sound: snd}, listener{sound: snd, undelayed: true}
+	var sent int
+	step := func() (delayed, undelayed int) {
+		samples := make([]stereo, soundRate/30)
+		for i := range samples {
+			samples[i] = stereo{int16(sent % 30000), int16(sent / 30000)}
+			sent++
+		}
+		snd.add(samples)
+		got := make([]stereo, len(samples))
+		at := func(l *listener) int { l.read(got); return sent - (int(got[0][0]) + int(got[0][1])*30000) }
+		return at(&l), at(&plain)
+	}
+	for range 120 {
+		step()
+	}
+	for _, ms := range []int{100, 1500, 1400, 0} {
+		snd.configure(soundConfig{DelayMS: ms})
+		if delayed, undelayed := step(); delayed-undelayed != ms*soundRate/1000 {
+			t.Errorf("%d ms became %d samples", ms, delayed-undelayed)
+		}
+	}
+}
+
+func TestSameDevice(t *testing.T) {
+	const mixer = "alsa_input.usb-Allen_Heath_Qu-16-00.multichannel-input"
+	if !sameDevice(mixer, "alsa_output.usb-Allen_Heath_Qu-16-00.multichannel-output") {
+		t.Error("the mixer wasn't recognized")
+	}
+	if sameDevice(mixer, "alsa_output.pci-0000_00_1f.3.analog-stereo") || sameDevice("", "") {
+		t.Error("other speakers were taken for the mixer")
+	}
+}
+
+func TestClip(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, "")
+	eventually(t, "picture", func() bool { return r.app.cameras[0].capture.online() })
+	r.call("PUT", "delay", `{"delay":2001}`, 400)
+	r.call("PUT", "delay", `{"delay":250}`, 200)
+	if saved, _ := loadConfig(r.app.path); saved.Outputs.Sound.DelayMS != 250 {
+		t.Errorf("saved %+v", saved.Outputs.Sound)
+	}
+	clip, err := r.app.recordClip(t.Context(), 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "clip.webm")
+	os.WriteFile(file, clip, 0o600)
+	out, err := exec.Command("ffprobe", "-v", "error", "-show_entries", "stream=codec_name:format=duration", "-of", "csv=p=0", file).Output()
+	if lines := strings.Fields(string(out)); err != nil || len(lines) != 3 || lines[0] != "vp8" || lines[1] != "opus" || lines[2] < "1.5" || lines[2] > "2.5" {
+		t.Errorf("%q, %v", out, err)
+	}
+}

@@ -166,9 +166,11 @@ func (s *sound) status() (level float64, problem string) {
 
 // listener is one output's place in the sound.
 type listener struct {
-	sound *sound
-	next  int64 // 0 means it must find its place
-	dry   int   // reads in a row that wanted sound from the future
+	sound     *sound
+	undelayed bool  // ignores the delay setting
+	delay     int64 // the delay when it last read
+	next      int64 // 0 means it must find its place
+	dry       int   // reads in a row that wanted sound from the future
 }
 
 // read fills dst with the sound that belongs with the current picture, or with silence.
@@ -183,8 +185,16 @@ func (l *listener) read(dst []stereo) {
 	if !s.working() {
 		return
 	}
+	delay := s.delay
+	if l.undelayed {
+		delay = 0
+	}
+	if l.next != 0 {
+		l.next -= delay - l.delay // a changed delay takes effect at once
+	}
+	l.delay = delay
 	n := int64(len(dst))
-	target := s.written - s.delay - soundMargin - n
+	target := s.written - delay - soundMargin - n
 	if l.next+n > s.written {
 		l.dry++
 	} else {
@@ -232,6 +242,24 @@ func soundSources() ([]soundSource, error) {
 		return nil, err
 	}
 	return parseSources(out)
+}
+
+// speakersAreMixer tells whether this computer plays its own sound into the mixer.
+func speakersAreMixer(source string) bool {
+	out, err := pactl("--format=json", "info")
+	var info struct {
+		Speakers string `json:"default_sink_name"`
+	}
+	return err == nil && json.Unmarshal(out, &info) == nil && sameDevice(source, info.Speakers)
+}
+
+// sameDevice compares names such as alsa_input.usb-Mixer-00.multichannel-input and
+// alsa_output.usb-Mixer-00.multichannel-output.
+func sameDevice(source, sink string) bool {
+	in, ok := strings.CutPrefix(source, "alsa_input.")
+	out, ok2 := strings.CutPrefix(sink, "alsa_output.")
+	i, j := strings.LastIndex(in, "."), strings.LastIndex(out, ".")
+	return ok && ok2 && i > 0 && j > 0 && in[:i] == out[:j]
 }
 
 func parseSources(data []byte) ([]soundSource, error) {
