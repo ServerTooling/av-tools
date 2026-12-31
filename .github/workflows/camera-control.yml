@@ -19,6 +19,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     defaults:
       run:
         working-directory: camera-control
@@ -32,7 +34,15 @@ jobs:
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test ./...
-      - run: packaging/build-deb.sh "1.0.$GITHUB_RUN_NUMBER"
+      - name: Choose the version
+        id: version
+        if: github.ref == 'refs/heads/main'
+        run: |
+          last=$(git ls-remote --tags origin 'camera-control-v*' | sed 's/.*\.//' | sort -n | tail -1)
+          version=$(date -u +%Y.%m).$((${last:-0} + 1))
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: packaging/build-deb.sh "$VERSION"
       - name: Install it
         run: |
           sudo apt-get install -yq --no-install-recommends ./dist/*.deb
@@ -54,7 +64,7 @@ jobs:
           name: camera-control
       - env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: 1.0.${{ github.run_number }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: >
           gh release create "camera-control-v$VERSION" *.deb --repo "$GITHUB_REPOSITORY"
           --target "$GITHUB_SHA" --title "Camera control $VERSION"
