@@ -209,7 +209,7 @@ func (c *capture) readPreviews(r io.Reader) {
 type output struct {
 	worker
 	size   size
-	args   []string // ffmpeg's arguments after the two inputs
+	args   []string // ffmpeg's arguments after the input
 	secret string   // kept out of error messages
 	sound  *sound
 	fill   func(frame []byte)
@@ -243,7 +243,7 @@ func youtubeArgs(s size, address, key string) []string {
 
 func zoomArgs(device string) []string {
 	return []string{"-map", "0:v", "-pix_fmt", "yuv420p", "-f", "v4l2", device,
-		"-map", "1:a", "-f", "pulse", "-buffer_duration", "60", "-device", zoomSink, "PTZ camera"}
+		"-map", "0:a", "-f", "pulse", "-buffer_duration", "60", "-device", zoomSink, "PTZ camera"}
 }
 
 func (o *output) running() bool {
@@ -257,41 +257,21 @@ func (o *output) session(parent context.Context) error {
 	defer cancel()
 	fps := o.size.fps
 	args := append([]string{"-nostdin", "-hide_banner", "-loglevel", "error",
-		"-probesize", "32", "-analyzeduration", "0", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", fmt.Sprintf("%dx%d", o.size.w, o.size.h),
-		"-framerate", fmt.Sprint(fps), "-i", "pipe:0",
-		"-probesize", "32", "-analyzeduration", "0", "-f", "s16le", "-ar", fmt.Sprint(soundRate), "-ac", "2", "-i", "pipe:3"}, o.args...)
-	// Stopping closes ffmpeg's inputs, so it can say goodbye to YouTube. It is killed if that takes too long.
+		"-probesize", "32", "-analyzeduration", "0", "-f", "matroska", "-i", "pipe:0"}, o.args...)
+	// Stopping closes ffmpeg's input, so it can say goodbye to YouTube. It is killed if that takes too long.
 	alive, kill := context.WithCancel(context.Background())
 	defer kill()
 	defer context.AfterFunc(ctx, func() { time.AfterFunc(2*time.Second, kill) })()
 	cmd := exec.CommandContext(alive, "ffmpeg", args...)
 	cmd.Stderr = &errorLines{w: &o.worker, secret: o.secret}
-	picture, err := cmd.StdinPipe()
+	input, err := cmd.StdinPipe()
 	if err != nil {
 		return err
 	}
-	soundRead, soundWrite, err := os.Pipe()
-	if err != nil {
+	if err := cmd.Start(); err != nil {
 		return err
 	}
-	cmd.ExtraFiles = []*os.File{soundRead}
-	err = cmd.Start()
-	soundRead.Close()
-	if err != nil {
-		soundWrite.Close()
-		return err
-	}
-
-	// Sound has its own goroutine, because ffmpeg may want it while a picture is still being written.
-	sounds := make(chan []byte, 10*fps)
-	go func() {
-		defer soundWrite.Close()
-		for data := range sounds {
-			if _, err := soundWrite.Write(data); err != nil {
-				cancel()
-			}
-		}
-	}()
+	input.Write(matroskaStart(o.size)) // if this fails, so does the next write
 
 	// Each step sends one picture and exactly the sound that goes with it. If ffmpeg falls
 	// behind, whole steps are skipped, so picture and sound can't slide apart.
@@ -301,20 +281,11 @@ func (o *output) session(parent context.Context) error {
 	hear := listener{sound: o.sound}
 	started := time.Now()
 	due := started
-	for ctx.Err() == nil {
+	for n := 0; ctx.Err() == nil; n++ {
 		o.fill(frame)
 		hear.read(samples)
-		data := make([]byte, 0, len(samples)*4)
-		for _, v := range samples {
-			data = append(data, byte(v[0]), byte(uint16(v[0])>>8), byte(v[1]), byte(uint16(v[1])>>8))
-		}
-		select {
-		case sounds <- data:
-		default:
-			o.setError("This computer can't keep up with the video")
-			cancel()
-		}
-		if _, err := picture.Write(frame); err != nil {
+		input.Write(matroskaStep(time.Duration(n)*time.Second/time.Duration(fps), samples, len(frame)))
+		if _, err := input.Write(frame); err != nil {
 			break
 		}
 		now := time.Now()
@@ -326,12 +297,12 @@ func (o *output) session(parent context.Context) error {
 		}
 		if due = due.Add(step); now.Sub(due) > time.Second {
 			due = now
+			hear.next = 0
 		}
 		time.Sleep(time.Until(due))
 	}
 	cancel()
-	close(sounds)
-	picture.Close()
+	input.Close()
 	cmd.Wait()
 	if parent.Err() == nil && o.error() == "" {
 		return errors.New("The connection was lost. Trying again")

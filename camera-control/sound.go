@@ -167,7 +167,8 @@ func (s *sound) status() (level float64, problem string) {
 // listener is one output's place in the sound.
 type listener struct {
 	sound *sound
-	next  int64
+	next  int64 // 0 means it must find its place
+	dry   int   // reads in a row that wanted sound from the future
 }
 
 // read fills dst with the sound that belongs with the current picture, or with silence.
@@ -184,9 +185,16 @@ func (l *listener) read(dst []stereo) {
 	}
 	n := int64(len(dst))
 	target := s.written - s.delay - soundMargin - n
+	if l.next+n > s.written {
+		l.dry++
+	} else {
+		l.dry = 0
+	}
 	switch off := l.next - target; {
-	case off > soundRate/4 || off < -soundRate/4: // just started, or after a gap
-		l.next = target
+	// Just started, or the source lost some sound, or this output is too far behind. An output that
+	// is less than a second behind catches up by itself, so moving it here would put it ahead.
+	case l.next == 0 || l.dry > 5 || off < -soundRate*5/4:
+		l.next, l.dry = target, 0
 	case off > soundRate*4/100:
 		l.next--
 	case off < -soundRate*4/100:

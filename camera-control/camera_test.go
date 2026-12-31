@@ -757,3 +757,45 @@ func TestUpdate(t *testing.T) {
 	}
 	r.call("POST", "youtube/start", "", 400)
 }
+
+func TestSoundReturnsAfterStalls(t *testing.T) {
+	loud := make([]stereo, soundRate/30)
+	for i := range loud {
+		loud[i] = stereo{1000, 1000}
+	}
+	snd := newSound(soundConfig{})
+	l := listener{sound: snd}
+	steps := func(add, read int) (silent int) {
+		for range add {
+			snd.add(loud)
+		}
+		for range read {
+			heard := make([]stereo, len(loud))
+			l.read(heard)
+			if heard[0] != loud[0] || heard[len(heard)-1] != loud[0] {
+				silent++
+			}
+		}
+		return silent
+	}
+	play := func(what string) {
+		t.Helper()
+		for range 10 {
+			steps(1, 1)
+		}
+		for range 30 {
+			if steps(1, 1) > 0 {
+				t.Fatal("silent after " + what)
+			}
+		}
+	}
+	play("starting")
+	for _, n := range []int{4, 8, 9, 12, 20, 29} {
+		if steps(n, n) > 0 { // the output waited for ffmpeg, then caught up
+			t.Errorf("silent while catching up %d steps", n)
+		}
+		play("the output stalled")
+		steps(0, n) // the source lost some sound
+		play("the source stalled")
+	}
+}
