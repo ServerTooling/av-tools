@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
+      version: ${{ steps.version.outputs.version }}
       signed: ${{ steps.key.outputs.signed }}
     defaults:
       run:
@@ -30,6 +31,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Choose the version
+        id: version
+        if: github.ref == 'refs/heads/main'
+        run: |
+          last=$(git ls-remote --tags origin 'voice-simulator-v*' | sed 's/.*\.//' | sort -n | tail -1)
+          version=$(date -u +%Y.%m).$((${last:-0} + 1))
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: ./gradlew :engine:test :app:testReleaseUnitTest :app:assembleRelease --console=plain
       - name: Sign with the release key
         id: key
@@ -71,7 +80,7 @@ jobs:
           name: voice-simulator
       - env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: 1.0.${{ github.run_number }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: >
           gh release create "voice-simulator-v$VERSION" voice-simulator.apk --repo "$GITHUB_REPOSITORY"
           --target "$GITHUB_SHA" --title "Voice simulator $VERSION"

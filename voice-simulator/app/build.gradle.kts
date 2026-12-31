@@ -13,9 +13,11 @@ android {
         applicationId = "io.github.servertooling.voicesimulator"
         minSdk = 26
         targetSdk = 36
-        // CI counts up, so a newer APK always installs over an older one.
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "1.0.$versionCode"
+        // CI sets the version of a release, such as 2027.01.12. The last number only ever goes up,
+        // which Android needs to install over an older one.
+        val version = System.getenv("VERSION") ?: "0.0.1"
+        versionCode = version.substringAfterLast('.').toInt()
+        versionName = version
     }
 
     // Releases are signed with a private key that only CI has. Other builds use this computer's debug

@@ -9,5 +9,8 @@ Small apps for running live sound and video.
 
 Download both from [Releases](../../releases). Each app updates itself from there.
 
-Every merge to `main` that changes an app tests it and releases it. Voice simulator releases need a
-signing key, made once with `voice-simulator/new-signing-key.sh`.
+Every merge to `main` tests and releases the apps it changed. Versions are year, month and build
+number, such as 2027.01.12. Each app has its own build number, which goes up by one with every release
+and doesn't start again each month.
+
+Voice simulator releases need a signing key, made once with `voice-simulator/new-signing-key.sh`.
