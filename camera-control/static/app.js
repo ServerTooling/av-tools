@@ -127,15 +127,17 @@ function drawOutputs() {
 
 let startProblem = null;
 let updateNote = "";
-async function toggle(id, key, question) {
+async function toggle(id, key, stopQuestion, startQuestion) {
   const on = status[key].on;
-  if (on && !confirm(question)) return;
+  const question = on ? stopQuestion : startQuestion;
+  if (question && !confirm(question)) return;
   startProblem = null;
   $(id).disabled = true;
   try { await api("POST", `${key}/${on ? "stop" : "start"}`); } catch (e) { startProblem = { id, text: e.message }; }
   refresh();
 }
-$("youtube").onclick = () => toggle("youtube", "youtube", "Stop streaming to YouTube?");
+$("youtube").onclick = () => toggle("youtube", "youtube", "Stop streaming to YouTube?",
+  "Start streaming to YouTube? This sends your live camera and sound to your channel, where people may be able to watch right away.");
 $("zoom-camera").onclick = () => toggle("zoom-camera", "zoom", "Stop the camera and sound that Zoom is using?");
 
 async function refresh() {

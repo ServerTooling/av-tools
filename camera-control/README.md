@@ -54,8 +54,8 @@ Listen on headphones or the computer's own speakers, not through the mixer.
 ## Set up YouTube
 
 Copy the stream key from YouTube Studio (Create > Go live > Stream) into **Settings > YouTube**, then
-press **Start YouTube**. It uses about 6 Mbps of upload. If the connection drops, the app keeps
-trying. It never starts streaming by itself, even after a restart.
+press **Start YouTube** and confirm. It uses about 6 Mbps of upload. If the connection drops, the app
+keeps trying. It never starts streaming by itself, even after a restart.
 
 ## Set up Zoom
 
