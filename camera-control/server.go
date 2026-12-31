@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 //go:embed static
@@ -83,6 +85,7 @@ type app struct {
 	quit    chan bool // gets a value when the app should stop; true means start again
 	updates *updater
 	editMu  sync.Mutex // one settings change at a time
+	clipMu  sync.Mutex // one recording at a time
 
 	mu      sync.RWMutex
 	config  config
@@ -112,6 +115,8 @@ func newApp(c config, s size, path string) *app {
 	}
 	return a
 }
+
+const clipLength = 8 * time.Second // the page counts down from this too
 
 func (a *app) startOutput(args []string, secret string) *output {
 	return startOutput(a.size, args, secret, a.sound, a.fillPicture)
@@ -376,6 +381,51 @@ func (a *app) setOutputs(o outputConfig) error {
 	return nil
 }
 
+func (a *app) setDelay(ms int) error {
+	a.editMu.Lock()
+	defer a.editMu.Unlock()
+	a.mu.RLock()
+	next := a.config
+	a.mu.RUnlock()
+	next.Outputs.Sound.DelayMS = ms
+	if err := next.Outputs.Sound.check(); err != nil {
+		return badRequest{err}
+	}
+	if err := a.save(next); err != nil {
+		return err
+	}
+	a.sound.configure(next.Outputs.Sound)
+	a.mu.Lock()
+	a.config = next
+	a.mu.Unlock()
+	return nil
+}
+
+// recordClip records what the outputs are sent, but without the sound delay. The page adds
+// the delay while it plays the clip, so that it can be adjusted by ear.
+func (a *app) recordClip(ctx context.Context, length time.Duration) ([]byte, error) {
+	if !a.clipMu.TryLock() {
+		return nil, badRequest{errors.New("A clip is already being recorded")}
+	}
+	defer a.clipMu.Unlock()
+	dir, err := os.MkdirTemp("", "camera-control-clip")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	file := filepath.Join(dir, "clip.webm")
+	ctx, cancel := context.WithTimeout(ctx, length)
+	defer cancel()
+	o := &output{size: a.size, args: clipArgs(file), hear: listener{sound: a.sound, undelayed: true}, fill: a.fillPicture}
+	if err := o.session(ctx); err != nil {
+		return nil, err
+	}
+	if problem := o.error(); problem != "" {
+		return nil, errors.New(problem)
+	}
+	return os.ReadFile(file)
+}
+
 func (a *app) setYouTube(on bool) error {
 	a.editMu.Lock()
 	defer a.editMu.Unlock()
@@ -555,6 +605,30 @@ func (a *app) handler() http.Handler {
 		mux.HandleFunc("POST /api/"+name+"/start", func(w http.ResponseWriter, r *http.Request) { respond(w, nil, set(true)) })
 		mux.HandleFunc("POST /api/"+name+"/stop", func(w http.ResponseWriter, r *http.Request) { respond(w, nil, set(false)) })
 	}
+	mux.HandleFunc("PUT /api/delay", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Delay int }
+		err := readBody(r, &body)
+		if err == nil {
+			err = a.setDelay(body.Delay)
+		}
+		respond(w, nil, err)
+	})
+	mux.HandleFunc("POST /api/clip", func(w http.ResponseWriter, r *http.Request) {
+		clip, err := a.recordClip(r.Context(), clipLength)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		w.Header().Set("Content-Type", "video/webm")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write(clip)
+	})
+	mux.HandleFunc("GET /api/speakers", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.RLock()
+		source := a.config.Outputs.Sound.Source
+		a.mu.RUnlock()
+		respond(w, map[string]bool{"mixer": speakersAreMixer(source)}, nil)
+	})
 	mux.HandleFunc("POST /api/quit", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, nil, nil)
 		a.stop(false)

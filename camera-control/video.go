@@ -211,7 +211,7 @@ type output struct {
 	size   size
 	args   []string // ffmpeg's arguments after the input
 	secret string   // kept out of error messages
-	sound  *sound
+	hear   listener
 	fill   func(frame []byte)
 
 	timeMu    sync.Mutex
@@ -219,7 +219,7 @@ type output struct {
 }
 
 func startOutput(s size, args []string, secret string, snd *sound, fill func([]byte)) *output {
-	o := &output{size: s, args: args, secret: secret, sound: snd, fill: fill}
+	o := &output{size: s, args: args, secret: secret, hear: listener{sound: snd}, fill: fill}
 	o.start(o.session)
 	return o
 }
@@ -244,6 +244,11 @@ func youtubeArgs(s size, address, key string) []string {
 func zoomArgs(device string) []string {
 	return []string{"-map", "0:v", "-pix_fmt", "yuv420p", "-f", "v4l2", device,
 		"-map", "0:a", "-f", "pulse", "-buffer_duration", "60", "-device", zoomSink, "PTZ camera"}
+}
+
+func clipArgs(file string) []string {
+	return []string{"-vf", "scale=640:-2", "-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "2M",
+		"-c:a", "libopus", "-b:a", "128k", "-f", "webm", "-y", file}
 }
 
 func (o *output) running() bool {
@@ -278,7 +283,7 @@ func (o *output) session(parent context.Context) error {
 	step := time.Second / time.Duration(fps)
 	frame := make([]byte, o.size.frameBytes())
 	samples := make([]stereo, soundRate/fps)
-	hear := listener{sound: o.sound}
+	hear := o.hear
 	started := time.Now()
 	due := started
 	for n := 0; ctx.Err() == nil; n++ {

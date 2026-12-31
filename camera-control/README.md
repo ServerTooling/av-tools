@@ -46,7 +46,10 @@ Connect the mixer by USB, then choose it in **Settings > Sound**. A mixer shows 
 the two that carry the main mix, and watch the meter at the top of the page. Which channels those are
 depends on the mixer's own USB routing.
 
-Camera pictures arrive a little late. Raise **Delay** until speech matches the lips.
+Camera pictures arrive a little late, so the sound has to wait for them. To set the delay by ear, choose
+**Check sound** at the top of the page. It records someone clapping in front of the camera, then replays
+it while you move the delay until the clap matches the hands. YouTube and Zoom both use that delay.
+Listen on headphones or the computer's own speakers, not through the mixer.
 
 ## Set up YouTube
 
